@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <title>Admin Analytics — <%= brand.name %></title>
+  <%- include('partials/head') %>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body class="min-h-screen pb-16">
+  <%- include('partials/nav', { active: 'admin', showBack: true }) %>
+
+  <main class="max-w-6xl mx-auto p-4 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-extrabold text-white tracking-tight">Ringkasan Marketplace LAPAKIN</h1>
+        <p class="text-xs text-slate-400">Analitik transaksi real-time & antrean operasional. Pengaturan provider ada di Konfigurasi.</p>
+      </div>
+      <div class="flex gap-2">
+        <a href="/admin/settings" class="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-cyan-500 text-xs font-bold flex items-center gap-1.5 shadow-lg">
+          <i data-lucide="sliders" class="w-4 h-4"></i> Konfigurasi & Casaku
+        </a>
+      </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <section id="statsGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5"></section>
+
+    <!-- Charts Row (Line Revenue + Donut Status) -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="glass rounded-[26px] p-5 lg:col-span-2 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-bold text-sm flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4 text-cyan-300"></i> Pendapatan 7 Hari Terakhir</h2>
+          <span class="text-[11px] text-cyan-300 font-semibold">Live DB</span>
+        </div>
+        <div class="h-56"><canvas id="revChart"></canvas></div>
+      </div>
+
+      <div class="glass rounded-[26px] p-5 space-y-3">
+        <h2 class="font-bold text-sm flex items-center gap-2"><i data-lucide="pie-chart" class="w-4 h-4 text-sky-300"></i> Distribusi Pesanan</h2>
+        <div class="h-56 flex items-center justify-center"><canvas id="donutChart"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Operational Queues -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="glass rounded-[24px] p-5 space-y-3">
+        <h2 class="font-bold text-sm flex items-center gap-2"><i data-lucide="banknote" class="w-4 h-4 text-amber-300"></i> Deposit Manual</h2>
+        <div id="depQueue" class="space-y-2 text-xs">Memuat...</div>
+      </div>
+      <div class="glass rounded-[24px] p-5 space-y-3">
+        <h2 class="font-bold text-sm flex items-center gap-2"><i data-lucide="server" class="w-4 h-4 text-cyan-300"></i> Order PO / Manual</h2>
+        <div id="poQueue" class="space-y-2 text-xs">Memuat...</div>
+      </div>
+      <div class="glass rounded-[24px] p-5 space-y-3">
+        <h2 class="font-bold text-sm flex items-center gap-2"><i data-lucide="store" class="w-4 h-4 text-emerald-300"></i> Toko & Komplain</h2>
+        <div id="storeQueue" class="space-y-2 text-xs">Memuat...</div>
+      </div>
+    </section>
+
+    <!-- Recent Orders Table -->
+    <section class="glass rounded-[26px] p-5 space-y-3 overflow-x-auto">
+      <h2 class="font-bold text-sm flex items-center gap-2"><i data-lucide="receipt" class="w-4 h-4 text-cyan-300"></i> Transaksi Terbaru</h2>
+      <table class="w-full text-left text-xs">
+        <thead class="text-slate-400 border-b border-white/10">
+          <tr><th class="py-2">Kode</th><th>Pembeli</th><th>Produk</th><th>Total</th><th>Status</th></tr>
+        </thead>
+        <tbody id="recentTable" class="divide-y divide-white/5"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    let revChartObj, donutChartObj;
+
+    async function loadAdmin() {
+      const d = await (await fetch('/api/admin/overview')).json();
+
+      statsGrid.innerHTML = [
+        { label: 'Total Pendapatan', val: 'Rp ' + Number(d.stats.totalRevenue).toLocaleString('id-ID'), icon: 'trending-up', c: 'text-emerald-300' },
+        { label: 'Total Pesanan', val: d.stats.ordersCount, icon: 'shopping-bag', c: 'text-cyan-300' },
+        { label: 'Total Pengguna', val: d.stats.usersCount, icon: 'users', c: 'text-sky-300' },
+        { label: 'Antrean Pending', val: d.stats.pendingCount, icon: 'bell-ring', c: 'text-amber-300' }
+      ].map(s => `
+        <div class="glass rounded-[22px] p-4 space-y-1.5">
+          <div class="flex justify-between text-slate-400 text-[11px]"><span>${s.label}</span><i data-lucide="${s.icon}" class="w-4 h-4 ${s.c}"></i></div>
+          <div class="text-lg sm:text-xl font-extrabold text-white">${s.val}</div>
+        </div>`).join('');
+
+      // Charts
+      if (revChartObj) revChartObj.destroy();
+      revChartObj = new Chart(document.getElementById('revChart'), {
+        type: 'line',
+        data: {
+          labels: d.chart.labels,
+          datasets: [{ label: 'Omzet (Rp)', data: d.chart.revenue, borderColor: '#38bdf8', backgroundColor: 'rgba(6,182,212,0.18)', fill: true, tension: 0.4 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }, y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } } } }
+      });
+
+      if (donutChartObj) donutChartObj.destroy();
+      const sc = d.chart.statusCounts;
+      donutChartObj = new Chart(document.getElementById('donutChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Selesai', 'Proses', 'Batal'],
+          datasets: [{ data: [sc.COMPLETED, sc.PROCESSING, sc.CANCELLED], backgroundColor: ['#06b6d4', '#3b82f6', '#f43f5e'], borderWidth: 0 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', font: { size: 11 } } } } }
+      });
+
+      depQueue.innerHTML = !d.pendingDeposits.length ? '<div class="text-slate-400">Tidak ada antrean.</div>' : d.pendingDeposits.map(x => `
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+          <div class="flex justify-between font-bold"><span>#${x.depositCode}</span><span class="text-cyan-300">Rp ${Number(x.amount).toLocaleString('id-ID')}</span></div>
+          <a href="${x.proofImageUrl}" target="_blank" class="text-sky-300 underline text-[11px]">Lihat Bukti (@${x.user.username})</a>
+          <div class="flex gap-2">
+            <button onclick="verifyDep('${x.id}','APPROVE')" class="flex-1 py-1.5 rounded-xl bg-emerald-600 font-bold">Setujui</button>
+            <button onclick="verifyDep('${x.id}','REJECT')" class="flex-1 py-1.5 rounded-xl bg-rose-600 font-bold">Tolak</button>
+          </div>
+        </div>`).join('');
+
+      poQueue.innerHTML = !d.pendingPoOrders.length ? '<div class="text-slate-400">Tidak ada antrean.</div>' : d.pendingPoOrders.map(o => `
+        <div class="p-3 rounded-2xl bg-white/5 border border-white/10 space-y-2">
+          <div class="font-bold text-cyan-300">#${o.orderCode} • @${o.buyer.username}</div>
+          <div>${o.product.name}</div>
+          <div class="flex gap-2">
+            <button onclick="completePo('${o.id}')" class="flex-1 py-1.5 rounded-xl bg-emerald-600 font-bold">Selesaikan</button>
+            <button onclick="cancelPo('${o.id}')" class="px-3 py-1.5 rounded-xl bg-rose-600 font-bold">Batal</button>
+          </div>
+        </div>`).join('');
+
+      storeQueue.innerHTML = (!d.pendingStores.length && !d.complaints.length) ? '<div class="text-slate-400">Semua beres.</div>' : [
+        ...d.pendingStores.map(s => `<div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex justify-between items-center"><div><b>${s.name}</b><div class="text-[10px] text-slate-400">Toko Baru (@${s.owner.username})</div></div><button onclick="approveStore('${s.id}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 font-bold">Approve</button></div>`),
+        ...d.complaints.map(c => `<div class="p-3 rounded-2xl bg-rose-500/10 border border-rose-400/20 flex justify-between items-center"><div><b>#${c.ticketCode}</b><div class="text-[10px] text-slate-300">${c.subject}</div></div><button onclick="resolveComp('${c.id}')" class="px-3 py-1.5 rounded-xl bg-cyan-600 font-bold">Selesai</button></div>`)
+      ].join('');
+
+      recentTable.innerHTML = d.recentOrders.map(o => `
+        <tr>
+          <td class="py-2.5 font-bold text-cyan-300">#${o.orderCode}</td>
+          <td>@${o.buyer.username}</td>
+          <td class="max-w-[180px] truncate">${o.product.name}</td>
+          <td class="font-semibold">Rp ${Number(o.totalPaid).toLocaleString('id-ID')}</td>
+          <td><span class="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/20 text-sky-300 font-bold">${o.status}</span></td>
+        </tr>`).join('');
+      lucide.createIcons();
+    }
+
+    async function verifyDep(id, action) {
+      const reason = action === 'REJECT' ? prompt('Alasan penolakan:') : 'Valid';
+      if (action === 'REJECT' && !reason) return;
+      await fetch(`/api/wallet/admin/deposits/${id}/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, reason }) });
+      loadAdmin();
+    }
+    async function completePo(id) {
+      const deliveryResult = prompt('Data akses VPS/Nokos/Hasil PO:');
+      if (!deliveryResult) return;
+      await fetch(`/api/orders/admin/po/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'COMPLETED', deliveryResult }) });
+      loadAdmin();
+    }
+    async function cancelPo(id) {
+      if (!confirm('Batalkan & refund?')) return;
+      await fetch(`/api/orders/admin/po/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'CANCELLED', adminNote: 'Batal Admin' }) });
+      loadAdmin();
+    }
+    async function approveStore(id) { await fetch(`/api/stores/admin/${id}/approve`, { method: 'POST' }); loadAdmin(); }
+    async function resolveComp(id) { await fetch(`/api/admin/complaints/${id}/resolve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'RESOLVED' }) }); loadAdmin(); }
+    loadAdmin();
+  </script>
+</body>
+</html>

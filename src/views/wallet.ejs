@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <title>Dompet & Deposit — <%= brand.name %></title>
+  <%- include('partials/head') %>
+</head>
+<body class="min-h-screen pb-16">
+  <%- include('partials/nav', { active: 'wallet', showBack: true }) %>
+
+  <main class="max-w-2xl mx-auto p-4 space-y-5">
+    <section class="rounded-[28px] p-6 bg-gradient-to-br from-[#1E3A8A] via-blue-700 to-[#06B6D4] shadow-2xl border border-white/25">
+      <div class="text-xs uppercase tracking-wider text-sky-100/80 font-semibold">Saldo Tersedia LAPAKIN</div>
+      <div id="balanceText" class="text-3xl font-extrabold text-white mt-1">Rp <%= Number(user.wallet?.balance || 0).toLocaleString('id-ID') %></div>
+      <div class="text-xs text-sky-100/85 mt-2 flex gap-4">
+        <span>Escrow / Tertahan: <b id="frozenText">Rp <%= Number(user.wallet?.frozenBalance || 0).toLocaleString('id-ID') %></b></span>
+      </div>
+    </section>
+
+    <section class="glass rounded-[26px] p-5 space-y-4">
+      <h2 class="font-bold text-sm flex items-center gap-2"><i data-lucide="plus-circle" class="w-4 h-4 text-cyan-300"></i> Isi Saldo (Multi-Channel Casaku)</h2>
+      <div id="depMsg" class="hidden p-3 rounded-2xl text-xs"></div>
+
+      <div class="space-y-3">
+        <input id="depAmount" type="number" min="5000" placeholder="Nominal Deposit (min. Rp 5.000)" class="w-full px-4 py-3 rounded-2xl glass-input text-sm outline-none" />
+        <select id="channelSelect" class="w-full px-4 py-3 rounded-2xl glass-input text-xs outline-none"></select>
+        <button onclick="payCasaku()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-xs shadow-lg">Lanjutkan Deposit Otomatis</button>
+      </div>
+
+      <div id="manualBox" class="hidden pt-3 border-t border-white/15 space-y-3">
+        <div class="text-xs font-bold text-amber-300">Fallback: Bayar Manual (Verifikasi Admin)</div>
+        <div id="bankList" class="space-y-2 text-xs"></div>
+        <form id="manualForm" class="space-y-2.5">
+          <input name="bankDestination" required placeholder="Bank / E-Wallet Tujuan (misal: DANA / BCA)" class="w-full px-3.5 py-2.5 rounded-xl glass-input text-xs outline-none" />
+          <input type="file" name="proof" accept="image/*" required class="w-full text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:bg-cyan-500/20 file:text-cyan-300" />
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">Kirim Bukti Transfer</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="glass rounded-[26px] p-5 space-y-3">
+      <h2 class="font-bold text-sm flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-cyan-300"></i> Mutasi Saldo (Ledger)</h2>
+      <div id="ledgerList" class="space-y-2 text-xs">Memuat...</div>
+    </section>
+  </main>
+
+  <script>
+    async function loadSummary() {
+      const d = await (await fetch('/api/wallet/summary')).json();
+      if (d.wallet) {
+        balanceText.textContent = 'Rp ' + Number(d.wallet.balance).toLocaleString('id-ID');
+        frozenText.textContent = 'Rp ' + Number(d.wallet.frozenBalance).toLocaleString('id-ID');
+      }
+      channelSelect.innerHTML = d.channels?.length
+        ? d.channels.map(c => `<option value="${c.code}">${c.name}</option>`).join('')
+        : '<option value="">Casaku (Belum aktif — otomatis fallback Manual)</option>';
+
+      ledgerList.innerHTML = !d.recentLedger?.length
+        ? '<div class="text-slate-400">Belum ada mutasi saldo.</div>'
+        : d.recentLedger.map(l => `
+          <div class="p-3 rounded-2xl bg-white/5 border border-white/10 flex justify-between items-center">
+            <div><div class="font-semibold text-white">${l.description}</div><div class="text-[10px] text-slate-400">${l.type} • ${new Date(l.createdAt).toLocaleString('id-ID')}</div></div>
+            <div class="font-bold ${Number(l.amount) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${Number(l.amount) >= 0 ? '+' : ''}Rp ${Number(l.amount).toLocaleString('id-ID')}</div>
+          </div>`).join('');
+      lucide.createIcons();
+    }
+
+    async function payCasaku() {
+      const res = await fetch('/api/wallet/deposit/casaku', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: depAmount.value, channelCode: channelSelect.value })
+      });
+      const d = await res.json();
+      if (!res.ok) { depMsg.className = 'p-3 rounded-2xl text-xs bg-rose-500/20 text-rose-200'; depMsg.textContent = d.error; return; }
+      if (d.fallbackManual) {
+        depMsg.className = 'p-3 rounded-2xl text-xs bg-amber-500/20 text-amber-200';
+        depMsg.textContent = d.message;
+        manualBox.classList.remove('hidden');
+        bankList.innerHTML = (d.manualBanks || []).map(b => `<div class="p-2.5 rounded-xl bg-white/5">${b.bank} — <b>${b.accountNumber}</b> a.n ${b.accountName}</div>`).join('');
+        return;
+      }
+      location.href = d.deposit.paymentUrl;
+    }
+
+    manualForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      fd.append('amount', depAmount.value);
+      const res = await fetch('/api/wallet/deposit/manual', { method: 'POST', body: fd });
+      const d = await res.json();
+      depMsg.className = res.ok ? 'p-3 rounded-2xl text-xs bg-emerald-500/20 text-emerald-200' : 'p-3 rounded-2xl text-xs bg-rose-500/20 text-rose-200';
+      depMsg.textContent = d.message || d.error;
+      if (res.ok) loadSummary();
+    });
+
+    loadSummary();
+  </script>
+</body>
+</html>

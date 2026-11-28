@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <title>Chat Penjual — <%= brand.name %></title>
+  <%- include('partials/head') %>
+  <style>
+    .chat-scroll { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
+    .chat-bubble { overflow-wrap: anywhere; white-space: pre-wrap; }
+    .chat-panel { background:rgba(15,23,42,.78); backdrop-filter:blur(18px); }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+  <%- include('partials/nav', { active: 'chat', showBack: true }) %>
+
+  <main class="max-w-5xl mx-auto p-3 sm:p-5">
+    <div class="glass rounded-[28px] overflow-hidden border border-white/10">
+      <div class="p-5 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <p class="text-[10px] uppercase tracking-[.25em] text-cyan-400 font-bold">LAPAKIN MESSENGER</p>
+          <h1 class="text-xl font-extrabold text-white mt-1">Pusat Percakapan</h1>
+          <p class="text-xs text-slate-400 mt-1">Hubungi pembeli atau penjual dengan mudah.</p>
+        </div>
+        <span class="w-11 h-11 rounded-2xl bg-cyan-500/15 text-cyan-300 flex items-center justify-center">
+          <i data-lucide="messages-square" class="w-5 h-5"></i>
+        </span>
+      </div>
+
+      <div class="grid md:grid-cols-[280px_1fr] min-h-[560px]">
+        <aside class="border-b md:border-b-0 md:border-r border-white/10 p-3">
+          <div class="flex items-center justify-between px-2 py-2">
+            <h2 class="text-xs font-bold text-white">Percakapan</h2>
+            <button onclick="loadRooms()" class="text-cyan-300 text-xs">Muat ulang</button>
+          </div>
+          <div id="roomList" class="space-y-2 chat-scroll max-h-[480px] overflow-y-auto">
+            <p class="text-xs text-slate-400 p-3">Memuat percakapan...</p>
+          </div>
+        </aside>
+
+        <section class="flex flex-col min-w-0">
+          <div class="p-4 border-b border-white/10 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-cyan-400 flex items-center justify-center text-white">
+              <i data-lucide="store" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <h2 id="chatTitle" class="text-sm font-bold text-white">Pilih percakapan</h2>
+              <p id="chatSubtitle" class="text-[11px] text-slate-400">Pesan kamu akan muncul di sini.</p>
+            </div>
+          </div>
+
+          <div id="productContext" class="hidden p-3 mx-3 mt-3 rounded-xl bg-cyan-500/10 border border-cyan-400/20">
+            <p class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">Konteks produk</p>
+            <p id="productName" class="text-xs text-white font-bold mt-1"></p>
+          </div>
+
+          <div id="msgList" class="chat-scroll flex-1 min-h-[300px] max-h-[440px] overflow-y-auto p-4 space-y-3">
+            <div class="h-full flex flex-col items-center justify-center text-center text-slate-500 py-16">
+              <i data-lucide="message-circle" class="w-10 h-10 mb-3 opacity-40"></i>
+              <p class="text-sm">Belum ada percakapan dipilih</p>
+            </div>
+          </div>
+
+          <form id="chatForm" class="p-3 border-t border-white/10 flex gap-2">
+            <input id="msgInput" maxlength="5000" autocomplete="off"
+              placeholder="Pilih percakapan terlebih dahulu..."
+              disabled required
+              class="flex-1 min-w-0 px-4 py-3 rounded-2xl glass-input text-xs outline-none disabled:opacity-40">
+            <button id="sendBtn" disabled
+              class="px-4 sm:px-5 rounded-2xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold disabled:opacity-40">
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </form>
+          <p id="chatNotice" class="px-4 pb-3 text-[10px] text-slate-500"></p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const roomList = document.getElementById('roomList');
+    const msgList = document.getElementById('msgList');
+    const msgInput = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const chatForm = document.getElementById('chatForm');
+    const params = new URLSearchParams(location.search);
+
+    let activeRoomId = null;
+    let rooms = [];
+    let poller = null;
+
+    const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({
+      '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    }[c]));
+
+    async function api(url, options = {}) {
+      const response = await fetch(url, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options.headers || {})
+        }
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Permintaan gagal.');
+      return data;
+    }
+
+    async function loadRooms() {
+      try {
+        const data = await api('/api/chat/rooms');
+        rooms = data.rooms || [];
+
+        roomList.innerHTML = rooms.length ? rooms.map(room => {
+          const isBuyer = room.buyerId === '<%= user.id %>';
+          const title = isBuyer ? room.store.name : '@' + room.buyer.username;
+          const last = room.messages?.[0]?.content || 'Belum ada pesan';
+          return `
+            <button type="button" data-room="${escapeHTML(room.id)}"
+              class="w-full text-left p-3 rounded-2xl border ${activeRoomId === room.id ? 'bg-cyan-500/15 border-cyan-400/30' : 'bg-white/5 border-white/5 hover:bg-white/10'}">
+              <div class="flex items-center gap-2">
+                <div class="w-9 h-9 rounded-xl bg-blue-500/20 text-cyan-300 flex items-center justify-center shrink-0">
+                  <i data-lucide="${isBuyer ? 'store' : 'user'}" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs text-white font-bold truncate">${escapeHTML(title)}</p>
+                  <p class="text-[10px] text-slate-400 truncate mt-1">${escapeHTML(last)}</p>
+                </div>
+              </div>
+            </button>`;
+        }).join('') : '<p class="text-xs text-slate-400 p-3">Belum ada percakapan.</p>';
+
+        roomList.querySelectorAll('[data-room]').forEach(button => {
+          button.addEventListener('click', () => openRoom(button.dataset.room));
+        });
+
+        if (window.lucide) lucide.createIcons();
+
+        const requestedProduct = params.get('productId');
+        if (requestedProduct && !activeRoomId) {
+          await startProductChat(requestedProduct);
+          params.delete('productId');
+          history.replaceState({}, '', location.pathname + (params.toString() ? '?' + params : ''));
+        }
+      } catch (err) {
+        roomList.innerHTML = `<p class="text-xs text-rose-300 p-3">${escapeHTML(err.message)}</p>`;
+      }
+    }
+
+    async function startProductChat(productId) {
+      const data = await api('/api/chat/rooms', {
+        method: 'POST',
+        body: JSON.stringify({ productId })
+      });
+      await loadRooms();
+      await openRoom(data.room.id, data.product);
+    }
+
+    async function openRoom(roomId, product = null) {
+      activeRoomId = roomId;
+      const room = rooms.find(item => item.id === roomId);
+      if (room) {
+        const isBuyer = room.buyerId === '<%= user.id %>';
+        document.getElementById('chatTitle').textContent =
+          isBuyer ? room.store.name : '@' + room.buyer.username;
+        document.getElementById('chatSubtitle').textContent =
+          isBuyer ? 'Toko tujuan percakapan' : 'Pembeli toko';
+      }
+
+      msgInput.disabled = false;
+      sendBtn.disabled = false;
+      msgInput.placeholder = 'Tulis pesan...';
+
+      if (product) {
+        document.getElementById('productContext').classList.remove('hidden');
+        document.getElementById('productName').textContent = product.name;
+      }
+
+      await loadMessages();
+      await loadRooms();
+
+      if (poller) clearInterval(poller);
+      poller = setInterval(loadMessages, 5000);
+    }
+
+    async function loadMessages() {
+      if (!activeRoomId) return;
+      try {
+        const data = await api(`/api/chat/rooms/${encodeURIComponent(activeRoomId)}/messages`);
+        const messages = data.messages || [];
+        msgList.innerHTML = messages.length ? messages.map(message => {
+          const mine = message.senderId === '<%= user.id %>';
+          return `
+            <div class="flex ${mine ? 'justify-end' : 'justify-start'}">
+              <div class="max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-blue-600/40 border border-cyan-400/20 text-white' : 'bg-white/10 border border-white/5 text-slate-200'}">
+                <p class="text-[10px] opacity-60 mb-1">${escapeHTML(message.sender?.username || message.senderType)}</p>
+                <p class="chat-bubble text-xs leading-relaxed">${escapeHTML(message.content)}</p>
+                <p class="text-[9px] opacity-50 text-right mt-2">${new Date(message.createdAt).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'})}</p>
+              </div>
+            </div>`;
+        }).join('') : '<p class="text-xs text-slate-500 text-center py-10">Mulai percakapan dengan mengirim pesan.</p>';
+
+        msgList.scrollTop = msgList.scrollHeight;
+      } catch (err) {
+        document.getElementById('chatNotice').textContent = err.message;
+      }
+    }
+
+    chatForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const content = msgInput.value.trim();
+      if (!content || !activeRoomId) return;
+
+      sendBtn.disabled = true;
+      try {
+        await api(`/api/chat/rooms/${encodeURIComponent(activeRoomId)}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({ content })
+        });
+        msgInput.value = '';
+        await loadMessages();
+        await loadRooms();
+      } catch (err) {
+        document.getElementById('chatNotice').textContent = err.message;
+      } finally {
+        sendBtn.disabled = false;
+        msgInput.focus();
+      }
+    });
+
+    loadRooms();
+  </script>
+</body>
+</html>

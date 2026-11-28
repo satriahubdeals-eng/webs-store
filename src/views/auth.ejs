@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= mode === 'register' ? 'Daftar' : 'Masuk' %> — <%= brand.name %></title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', -apple-system, sans-serif; }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    input:-webkit-autofill,
+    input:-webkit-autofill:hover,
+    input:-webkit-autofill:focus {
+      -webkit-box-shadow: 0 0 0 1000px #0f172a inset !important;
+      -webkit-text-fill-color: #f1f5f9 !important;
+      caret-color: #38bdf8;
+      transition: background-color 5000s ease-in-out 0s;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0B1120] text-slate-100 flex items-center justify-center p-4 relative overflow-hidden">
+  <div class="absolute -top-32 -left-24 w-80 h-80 bg-blue-800/40 rounded-full blur-3xl"></div>
+  <div class="absolute -bottom-32 -right-24 w-80 h-80 bg-cyan-500/30 rounded-full blur-3xl"></div>
+
+  <div class="glass w-full max-w-md rounded-[28px] p-6 sm:p-8 shadow-2xl relative z-10">
+    <div class="flex flex-col items-center text-center mb-6">
+      <img src="<%= brand.logo %>" alt="<%= brand.name %>" class="w-16 h-16 rounded-2xl object-cover shadow-lg ring-2 ring-cyan-400/50 mb-3" />
+      <h1 class="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-sky-300 to-cyan-400 bg-clip-text text-transparent"><%= brand.name %></h1>
+      <p class="text-xs text-slate-400 mt-1"><%= brand.tagline %></p>
+    </div>
+
+    <div id="alert" class="hidden mb-4 p-3 rounded-2xl text-xs font-medium"></div>
+
+    <% if (mode === 'register') { %>
+    <form id="authForm" class="space-y-3">
+      <input name="name" required placeholder="Nama Lengkap" class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-white/10 focus:border-cyan-400 outline-none text-sm text-slate-100" />
+      <input name="username" required placeholder="Username (huruf, angka, _)" class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-white/10 focus:border-cyan-400 outline-none text-sm text-slate-100" />
+      <input name="email" type="email" required placeholder="Email aktif" class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-white/10 focus:border-cyan-400 outline-none text-sm text-slate-100" />
+      <input name="phone" placeholder="No. WhatsApp (contoh: 628xxx)" class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-white/10 focus:border-cyan-400 outline-none text-sm text-slate-100" />
+
+      <div class="space-y-2">
+        <div class="relative">
+          <input id="pwInput" name="password" type="password" required placeholder="Password (min. 6 karakter)" class="w-full px-4 py-3 pr-16 rounded-2xl bg-slate-900/80 border border-white/10 focus:border-cyan-400 outline-none text-sm text-slate-100" />
+          <button type="button" onclick="togglePw()" class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-cyan-400">Lihat</button>
+        </div>
+        <!-- Password Strength Meter -->
+        <div id="pwMeterBox" class="hidden p-3 rounded-2xl bg-slate-900/60 border border-white/5 space-y-2">
+          <div class="flex justify-between items-center text-[11px]">
+            <span class="text-slate-400">Kekuatan Password</span>
+            <span id="pwLabel" class="font-bold">-</span>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 h-1.5">
+            <div id="bar1" class="rounded-full bg-slate-700 transition-all"></div>
+            <div id="bar2" class="rounded-full bg-slate-700 transition-all"></div>
+            <div id="bar3" class="rounded-full bg-slate-700 transition-all"></div>
+            <div id="bar4" class="rounded-full bg-slate-700 transition-all"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-1 text-[10px] text-slate-400">
+            <span id="chkLen">○ Min. 8 karakter</span>
+            <span id="chkCase">○ Huruf besar & kecil</span>
+            <span id="chkNum">○ Angka (0-9)</span>
+            <span id="chkSym">○ Simbol (!@#$%)</span>
+          </div>
+        </div>
+      </div>
+
+      <input name="referralCode" value="<%= ref || '' %>" placeholder="Kode Referral (opsional)" class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-white/10 focus:border-cyan-400 outline-none text-sm text-slate-100" />
+      <button type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-700 to-cyan-500 font-semibold text-sm shadow-lg active:scale-[0.99] transition">Buat Akun LAPAKIN</button>
+    </form>
+    <p class="text-center text-xs text-slate-400 mt-5">Sudah punya akun? <a href="/login" class="text-cyan-400 font-semibold">Masuk di sini</a></p>
+    <% } else { %>
+    <form id="authForm" class="space-y-3">
+      <input name="identifier" required placeholder="Email atau Username" class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-white/10 focus:border-cyan-400 outline-none text-sm text-slate-100" />
+      <input name="password" type="password" required placeholder="Password" class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-white/10 focus:border-cyan-400 outline-none text-sm text-slate-100" />
+      <input id="totpField" name="totpCode" placeholder="Kode 2FA (6 digit)" class="hidden w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-cyan-400/50 outline-none text-sm text-slate-100" />
+      <button type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-700 to-cyan-500 font-semibold text-sm shadow-lg active:scale-[0.99] transition">Masuk ke LAPAKIN</button>
+    </form>
+    <p class="text-center text-xs text-slate-400 mt-5">Lupa password? <a href="/forgot-password" class="text-sky-300 font-semibold">Reset via WA</a><br/>Lupa password? <a href="/forgot-password" class="text-sky-300 font-semibold">Reset via WA</a><br/>Belum punya akun? <a href="/register" class="text-cyan-400 font-semibold">Daftar sekarang</a></p>
+    <% } %>
+  </div>
+
+  <script>
+    const pwInput = document.getElementById('pwInput');
+    function togglePw() {
+      pwInput.type = pwInput.type === 'password' ? 'text' : 'password';
+    }
+    if (pwInput) {
+      pwInput.addEventListener('input', () => {
+        const v = pwInput.value;
+        const box = document.getElementById('pwMeterBox');
+        if (!v) { box.classList.add('hidden'); return; }
+        box.classList.remove('hidden');
+
+        const checks = {
+          len: v.length >= 8,
+          cas: /[a-z]/.test(v) && /[A-Z]/.test(v),
+          num: /[0-9]/.test(v),
+          sym: /[^A-Za-z0-9]/.test(v)
+        };
+        const score = Object.values(checks).filter(Boolean).length;
+
+        const setChk = (id, ok, txt) => {
+          const el = document.getElementById(id);
+          el.textContent = (ok ? '✓ ' : '○ ') + txt;
+          el.className = ok ? 'text-emerald-400 font-medium' : 'text-slate-500';
+        };
+        setChk('chkLen', checks.len, 'Min. 8 karakter');
+        setChk('chkCase', checks.cas, 'Huruf besar & kecil');
+        setChk('chkNum', checks.num, 'Angka (0-9)');
+        setChk('chkSym', checks.sym, 'Simbol (!@#$%)');
+
+        const levels = [
+          { label: 'Sangat Lemah', color: 'bg-rose-500', text: 'text-rose-400' },
+          { label: 'Lemah', color: 'bg-rose-500', text: 'text-rose-400' },
+          { label: 'Sedang', color: 'bg-amber-400', text: 'text-amber-300' },
+          { label: 'Kuat', color: 'bg-cyan-400', text: 'text-cyan-300' },
+          { label: 'Sangat Kuat', color: 'bg-emerald-400', text: 'text-emerald-400' }
+        ];
+        const lv = levels[score];
+        const lbl = document.getElementById('pwLabel');
+        lbl.textContent = lv.label;
+        lbl.className = 'font-bold ' + lv.text;
+
+        for (let i = 1; i <= 4; i++) {
+          document.getElementById('bar' + i).className =
+            'rounded-full transition-all ' + (i <= score ? lv.color : 'bg-slate-700');
+        }
+      });
+    }
+
+    const form = document.getElementById('authForm');
+    const alertBox = document.getElementById('alert');
+    const endpoint = '<%= mode === "register" ? "/api/auth/register" : "/api/auth/login" %>';
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(form).entries());
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alertBox.className = 'mb-4 p-3 rounded-2xl text-xs font-medium bg-red-500/20 border border-red-400/40 text-red-200';
+        alertBox.textContent = data.error || 'Terjadi kesalahan.';
+        return;
+      }
+      if (data.require2FA) {
+        document.getElementById('totpField').classList.remove('hidden');
+        alertBox.className = 'mb-4 p-3 rounded-2xl text-xs font-medium bg-cyan-500/20 border border-cyan-400/40 text-cyan-200';
+        alertBox.textContent = data.message;
+        return;
+      }
+      window.location.href = '/catalog';
+    });
+  </script>
+</body>
+</html>

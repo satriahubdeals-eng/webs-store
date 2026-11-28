@@ -1,0 +1,85 @@
+<header class="sticky top-0 z-30 glass border-x-0 border-t-0 px-4 py-3">
+  <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5">
+      <% if (typeof showBack !== 'undefined' && showBack) { %>
+      <button onclick="history.length > 1 ? history.back() : location.href='/catalog'" class="p-2 rounded-2xl bg-white/10 border border-white/20 hover:bg-white/20 transition" title="Kembali">
+        <i data-lucide="arrow-left" class="w-4 h-4 text-white"></i>
+      </button>
+      <% } %>
+      <button onclick="toggleDrawer(true)" class="p-2 rounded-2xl bg-white/10 border border-white/20 hover:bg-cyan-500/25 transition" title="Menu">
+        <i data-lucide="menu" class="w-4 h-4 text-cyan-200"></i>
+      </button>
+      <a href="/catalog" class="flex items-center gap-2">
+        <img src="<%= brand.logo %>" alt="<%= brand.name %>" class="w-8 h-8 rounded-xl object-cover ring-1 ring-cyan-300/60" />
+        <span class="font-extrabold text-sm tracking-tight bg-gradient-to-r from-white via-sky-200 to-cyan-300 bg-clip-text text-transparent"><%= brand.name %></span>
+      </a>
+    </div>
+    <% if (user) { %>
+    <div class="flex items-center gap-2">
+      <a href="/wallet" class="px-3 py-1.5 rounded-2xl bg-white/10 border border-white/20 text-[11px] font-bold text-cyan-200 flex items-center gap-1.5">
+        <i data-lucide="wallet" class="w-3.5 h-3.5 text-cyan-300"></i>
+        <span>Rp <%= Number(user.wallet?.balance || 0).toLocaleString('id-ID') %></span>
+      </a>
+      <a href="/profile" class="w-8 h-8 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 border border-white/30 flex items-center justify-center text-xs font-extrabold text-white" title="Profil">
+        <%= (user.name || 'U').slice(0, 1).toUpperCase() %>
+      </a>
+    </div>
+    <% } %>
+  </div>
+</header>
+
+<div id="drawerBackdrop" onclick="toggleDrawer(false)" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"></div>
+<aside id="navDrawer" class="fixed top-0 left-0 bottom-0 z-50 w-72 max-w-[84vw] glass-drawer p-5 flex flex-col justify-between -translate-x-full transition-transform duration-300 overflow-y-auto">
+  <div class="space-y-5">
+    <div class="flex items-center justify-between pb-4 border-b border-white/15">
+      <div class="flex items-center gap-2.5">
+        <img src="<%= brand.logo %>" class="w-9 h-9 rounded-xl object-cover ring-1 ring-cyan-400/50" />
+        <div>
+          <div class="font-extrabold text-sm text-white"><%= brand.name %></div>
+          <div class="text-[10px] text-cyan-300 font-semibold"><%= user ? '@' + user.username + ' • ' + user.role : 'Tamu' %></div>
+        </div>
+      </div>
+      <button onclick="toggleDrawer(false)" class="p-1.5 rounded-xl bg-white/10"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+
+    <div class="space-y-1">
+      <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-3 mb-1">Menu Utama</div>
+      <a href="/catalog" class="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold <%= active === 'catalog' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30' : 'text-slate-200 hover:bg-white/10' %>"><i data-lucide="layout-grid" class="w-4 h-4"></i> Katalog Produk</a>
+      <a href="/auctions" class="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold <%= active === 'auctions' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30' : 'text-slate-200 hover:bg-white/10' %>"><i data-lucide="gavel" class="w-4 h-4"></i> Lelang Live</a>
+      <a href="/orders" class="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold <%= active === 'orders' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30' : 'text-slate-200 hover:bg-white/10' %>"><i data-lucide="package" class="w-4 h-4"></i> Pesanan & Notifikasi</a>
+      <a href="/wallet" class="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold <%= active === 'wallet' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30' : 'text-slate-200 hover:bg-white/10' %>"><i data-lucide="credit-card" class="w-4 h-4"></i> Dompet & Deposit</a>
+      <a href="/chat" class="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold <%= active === 'chat' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30' : 'text-slate-200 hover:bg-white/10' %>"><i data-lucide="message-circle" class="w-4 h-4"></i> Chat Penjual</a>
+      <a href="/profile" class="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold <%= active === 'profile' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30' : 'text-slate-200 hover:bg-white/10' %>"><i data-lucide="user-circle" class="w-4 h-4"></i> Profil & Keamanan</a>
+    </div>
+
+    <div class="space-y-1">
+      <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-3 mb-1">Reseller / Toko</div>
+      <a href="/seller" class="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold <%= active === 'seller' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/30' : 'text-slate-200 hover:bg-white/10' %>"><i data-lucide="store" class="w-4 h-4"></i> Dashboard & Produk Toko</a>
+    </div>
+
+    <% if (user && user.role === 'ADMIN') { %>
+    <div class="space-y-1">
+      <div class="text-[10px] font-bold uppercase tracking-widest text-indigo-300 px-3 mb-1">Panel Admin</div>
+      <a href="/admin" class="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold <%= active === 'admin' ? 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/40' : 'text-slate-200 hover:bg-white/10' %>"><i data-lucide="shield-check" class="w-4 h-4"></i> Dashboard Ringkas</a>
+      <a href="/admin/settings" class="flex items-center gap-3 px-3 py-2.5 rounded-2xl text-xs font-semibold <%= active === 'admin-settings' ? 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/40' : 'text-slate-200 hover:bg-white/10' %>"><i data-lucide="sliders" class="w-4 h-4"></i> Konfigurasi H2H, WA & Sistem</a>
+    </div>
+    <% } %>
+  </div>
+
+  <% if (user) { %>
+  <button onclick="logoutApp()" class="mt-6 w-full py-2.5 rounded-2xl bg-rose-500/20 border border-rose-400/30 text-rose-200 text-xs font-bold flex items-center justify-center gap-2">
+    <i data-lucide="log-out" class="w-4 h-4"></i> Keluar Akun
+  </button>
+  <% } %>
+</aside>
+
+<script>
+  function toggleDrawer(open) {
+    document.getElementById('drawerBackdrop').classList.toggle('hidden', !open);
+    document.getElementById('navDrawer').classList.toggle('-translate-x-full', !open);
+  }
+  async function logoutApp() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    location.href = '/login';
+  }
+</script>

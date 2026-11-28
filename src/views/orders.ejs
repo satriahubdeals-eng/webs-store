@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <title>Pesanan — <%= brand.name %></title>
+  <%- include('partials/head') %>
+</head>
+<body class="min-h-screen pb-28">
+  <%- include('partials/nav', { active: 'orders' }) %>
+
+  <main class="max-w-3xl mx-auto p-4 space-y-5">
+    <section class="glass rounded-[24px] p-4 space-y-3">
+      <div class="flex justify-between items-center">
+        <h2 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="bell" class="w-4 h-4 text-cyan-400"></i> Notifikasi</h2>
+        <button onclick="markAllRead()" class="text-[11px] text-cyan-300 font-semibold">Tandai Dibaca</button>
+      </div>
+      <div id="notifList" class="space-y-2 text-xs">Memuat...</div>
+    </section>
+
+    <section class="glass rounded-[24px] p-4 space-y-3">
+      <h2 class="font-bold text-sm flex items-center gap-1.5"><i data-lucide="package" class="w-4 h-4 text-cyan-400"></i> Riwayat Transaksi</h2>
+      <div id="orderList" class="space-y-3 text-xs">Memuat...</div>
+    </section>
+  </main>
+
+  <script>
+    async function loadAll() {
+      const [oRes, nRes] = await Promise.all([fetch('/api/orders/my'), fetch('/api/notifications')]);
+      const oData = await oRes.json();
+      const nData = await nRes.json();
+
+      document.getElementById('notifList').innerHTML = !nData.items?.length
+        ? '<div class="text-slate-400">Belum ada notifikasi.</div>'
+        : nData.items.slice(0, 5).map(n => `
+          <div class="p-3 rounded-2xl ${n.isRead ? 'bg-slate-900/40' : 'bg-cyan-500/15 border border-cyan-400/30'}">
+            <div class="font-bold text-slate-100">${n.title}</div>
+            <div class="text-slate-400 mt-0.5">${n.message}</div>
+          </div>`).join('');
+
+      document.getElementById('orderList').innerHTML = !oData.orders?.length
+        ? '<div class="text-slate-400">Belum ada transaksi.</div>'
+        : oData.orders.map(o => `
+          <div class="p-4 rounded-2xl bg-slate-900/65 border border-white/10 space-y-2.5">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-cyan-300">#${o.orderCode}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-sky-300">${o.status}</span>
+            </div>
+            <div class="font-bold text-sm text-white">${o.product.name} ${o.variantName ? '— ' + o.variantName : ''} (x${o.quantity})</div>
+            <div class="text-slate-400">Total: <b class="text-slate-100">Rp ${Number(o.totalPaid).toLocaleString('id-ID')}</b></div>
+            ${o.deliveryResult ? `<pre class="p-3 rounded-xl bg-black/45 border border-emerald-400/25 text-emerald-300 whitespace-pre-wrap text-[11px]">${o.deliveryResult}</pre>` : ''}
+            <div class="flex flex-wrap gap-2 pt-1">
+              ${o.status === 'DELIVERED' && o.escrowStatus === 'HELD' ? `<button onclick="confirmEscrow('${o.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 font-bold text-xs">Konfirmasi Diterima</button>` : ''}
+              ${o.status === 'COMPLETED' && !o.review ? `<button onclick="giveReview('${o.id}')" class="px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 font-bold text-xs">Beri Ulasan</button>` : ''}
+              <button onclick="reportOrder('${o.id}')" class="px-3.5 py-2 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-300 font-semibold text-xs">Komplain</button>
+            </div>
+          </div>`).join('');
+      lucide.createIcons();
+    }
+
+    async function confirmEscrow(id) {
+      if (!confirm('Konfirmasi pesanan sesuai? Dana escrow akan diteruskan ke penjual.')) return;
+      const res = await fetch(`/api/orders/${id}/confirm`, { method: 'POST' });
+      if (res.ok) loadAll();
+    }
+
+    async function giveReview(orderId) {
+      const rating = prompt('Rating produk (1 sampai 5):', '5');
+      if (!rating) return;
+      const comment = prompt('Tulis ulasan singkat:');
+      const res = await fetch('/api/engagement/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, productRating: rating, comment })
+      });
+      const d = await res.json();
+      alert(d.message || d.error);
+      if (res.ok) loadAll();
+    }
+
+    async function reportOrder(orderId) {
+      const subject = prompt('Judul komplain (misal: Akun tidak bisa login):');
+      if (!subject) return;
+      const description = prompt('Jelaskan kronologi masalah:');
+      if (!description) return;
+      const fd = new FormData();
+      fd.append('orderId', orderId);
+      fd.append('subject', subject);
+      fd.append('description', description);
+      const res = await fetch('/api/engagement/complaints', { method: 'POST', body: fd });
+      const d = await res.json();
+      alert(d.message || d.error);
+    }
+
+    async function markAllRead() {
+      await fetch('/api/notifications/read-all', { method: 'POST' });
+      loadAll();
+    }
+    loadAll();
+  </script>
+</body>
+</html>

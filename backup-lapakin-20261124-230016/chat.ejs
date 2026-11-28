@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <title>Chat Penjual — <%= brand.name %></title>
+  <%- include('partials/head') %>
+</head>
+<body class="min-h-screen pb-16">
+  <%- include('partials/nav', { active: 'chat', showBack: true }) %>
+
+  <main class="max-w-2xl mx-auto p-4 space-y-4">
+    <div class="glass rounded-[26px] p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h1 class="text-lg font-extrabold text-white">Ruang Chat & Tanya Penjual</h1>
+        <span id="peerLabel" class="text-xs font-bold text-cyan-300"></span>
+      </div>
+
+      <!-- Konteks Reply Produk bila datang dari Detail Produk -->
+      <div id="replyBox" class="hidden p-3 rounded-2xl bg-blue-500/15 border border-cyan-400/30 text-xs flex justify-between items-center gap-2">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-cyan-300 font-bold">Menanyakan Produk</div>
+          <div id="replyProductText" class="font-bold text-white mt-0.5"></div>
+        </div>
+        <button onclick="clearReply()" class="text-slate-300 hover:text-white text-xs px-2 py-1">✕</button>
+      </div>
+
+      <div id="msgList" class="h-80 overflow-y-auto space-y-2.5 p-3 rounded-2xl bg-slate-950/50 border border-white/10 text-xs">
+        Memuat percakapan...
+      </div>
+
+      <form id="chatForm" class="flex flex-col sm:flex-row gap-2">
+        <input id="peerInput" placeholder="Username penjual (misal: seller1)" class="sm:w-44 px-3.5 py-2.5 rounded-2xl glass-input text-xs outline-none" />
+        <input id="msgInput" required placeholder="Tulis pertanyaan kamu ke penjual..." class="flex-1 px-4 py-2.5 rounded-2xl glass-input text-xs outline-none" />
+        <button type="submit" class="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-cyan-500 font-bold text-xs">Kirim</button>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const initPeer = params.get('to') || '';
+    const initProductId = params.get('productId') || '';
+    let activeReplyProductId = initProductId;
+
+    if (initPeer) peerInput.value = initPeer;
+
+    function clearReply() {
+      activeReplyProductId = '';
+      replyBox.classList.add('hidden');
+    }
+
+    async function loadChat() {
+      const peer = encodeURIComponent(peerInput.value.trim());
+      const prod = encodeURIComponent(activeReplyProductId);
+      const d = await (await fetch(`/api/chat/messages?peer=${peer}&productId=${prod}`)).json();
+
+      if (d.replyProduct) {
+        replyBox.classList.remove('hidden');
+        replyProductText.textContent = `${d.replyProduct.name} — Rp ${Number(d.replyProduct.price).toLocaleString('id-ID')} (${d.replyProduct.store?.name || ''})`;
+      }
+
+      const myId = '<%= user.id %>';
+      msgList.innerHTML = !d.messages?.length
+        ? '<div class="text-slate-400">Belum ada pesan. Silakan mulai bertanya.</div>'
+        : d.messages.map(m => {
+            const mine = m.senderId === myId;
+            return `<div class="p-3 rounded-2xl max-w-[85%] ${mine ? 'ml-auto bg-blue-600/35 border border-cyan-400/30 text-white' : 'bg-white/10 text-slate-200'}">
+              <div class="text-[10px] opacity-75 mb-0.5">@${m.sender.username} → @${m.receiver.username}</div>
+              <div>${m.content}</div>
+            </div>`;
+          }).join('');
+      msgList.scrollTop = msgList.scrollHeight;
+    }
+
+    chatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/chat/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          receiverUsername: peerInput.value.trim(),
+          content: msgInput.value.trim(),
+          replyProductId: activeReplyProductId || undefined
+        })
+      });
+      if (res.ok) {
+        msgInput.value = '';
+        loadChat();
+      }
+    });
+
+    loadChat();
+  </script>
+</body>
+</html>

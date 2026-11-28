@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <title>Invoice #<%= order.orderCode %> — <%= brand.name %></title>
+  <%- include('partials/head') %>
+  <style>
+    .invoice-card { background:rgba(15,23,42,.88); backdrop-filter:blur(20px); }
+    @media print {
+      body { background:#fff !important; color:#111827 !important; padding:0 !important; }
+      nav, .no-print, footer { display:none !important; }
+      main { max-width:100% !important; padding:0 !important; }
+      .invoice-card { background:#fff !important; color:#111827 !important; border:1px solid #ddd !important; box-shadow:none !important; }
+      .invoice-card * { color:#111827 !important; }
+      .delivery-box { background:#f3f4f6 !important; border:1px solid #ddd !important; }
+      .print-muted { color:#6b7280 !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+  <%- include('partials/nav', { active: 'orders', showBack: true }) %>
+
+  <%
+    const statusLabels = {
+      COMPLETED: 'Selesai',
+      DELIVERED: 'Terkirim',
+      PROCESSING: 'Diproses',
+      WAITING_ADMIN: 'Menunggu Admin',
+      PENDING: 'Menunggu Pembayaran',
+      REFUNDED: 'Dana Dikembalikan',
+      CANCELLED: 'Dibatalkan',
+      FAILED: 'Gagal'
+    };
+    const status = String(order.status || 'PROCESSING');
+    const isSuccess = ['COMPLETED', 'DELIVERED'].includes(status);
+    const money = value => Number(value || 0).toLocaleString('id-ID');
+    const productName = order.snapshotProductName || order.product?.name || 'Produk';
+    const storeName = order.snapshotStoreName || order.store?.name || order.product?.store?.name || brand.name;
+  %>
+
+  <main class="max-w-3xl mx-auto p-4 space-y-4">
+    <div class="flex items-center justify-between gap-3 no-print">
+      <a href="/orders" class="text-xs text-slate-400 hover:text-white flex items-center gap-2">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali ke pesanan
+      </a>
+      <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-white text-xs font-bold flex items-center gap-2">
+        <i data-lucide="printer" class="w-4 h-4"></i> Cetak / Simpan PDF
+      </button>
+    </div>
+
+    <section class="invoice-card rounded-[28px] border border-white/10 overflow-hidden shadow-2xl">
+      <div class="p-6 sm:p-8 bg-gradient-to-br from-blue-950/80 to-slate-900 border-b border-white/10">
+        <div class="flex flex-wrap justify-between gap-4">
+          <div>
+            <div class="text-lg font-black tracking-widest text-white"><%= brand.name %></div>
+            <p class="text-[10px] uppercase tracking-[.3em] text-cyan-300 mt-1">Digital Marketplace</p>
+          </div>
+          <div class="text-right">
+            <span class="inline-flex px-3 py-1.5 rounded-full text-[10px] font-bold <%= isSuccess ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300' %>">
+              <%= statusLabels[status] || status %>
+            </span>
+            <p class="text-[10px] text-slate-400 mt-2">INVOICE TRANSAKSI</p>
+          </div>
+        </div>
+
+        <div class="mt-8">
+          <p class="text-[10px] uppercase tracking-widest text-slate-400">Nomor Invoice</p>
+          <h1 class="text-2xl sm:text-3xl font-black text-white mt-1">#<%= order.orderCode %></h1>
+          <p class="text-xs text-slate-400 mt-2"><%= new Date(order.createdAt).toLocaleString('id-ID', { dateStyle:'long', timeStyle:'short' }) %></p>
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-8 space-y-7">
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+            <p class="text-[10px] uppercase tracking-wider text-slate-400">Penjual / Toko</p>
+            <p class="text-sm font-bold text-white mt-2"><%= storeName %></p>
+          </div>
+          <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+            <p class="text-[10px] uppercase tracking-wider text-slate-400">Pembeli</p>
+            <p class="text-sm font-bold text-white mt-2">@<%= order.buyer?.username || 'Pembeli' %></p>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="text-sm font-extrabold text-white mb-3">Rincian Pesanan</h2>
+          <div class="rounded-2xl border border-white/10 overflow-hidden">
+            <div class="p-4 bg-white/5 flex items-start justify-between gap-3">
+              <div>
+                <p class="text-sm font-bold text-white"><%= productName %></p>
+                <% if (order.variantName) { %>
+                  <p class="text-xs text-cyan-300 mt-1">Varian: <%= order.variantName %></p>
+                <% } %>
+                <p class="text-xs text-slate-400 mt-1">Jumlah: <%= order.quantity %>x</p>
+              </div>
+              <p class="text-sm font-bold text-white text-right">Rp <%= money(Number(order.unitPrice) * Number(order.quantity)) %></p>
+            </div>
+
+            <div class="p-4 space-y-3 text-xs">
+              <div class="flex justify-between gap-3">
+                <span class="text-slate-400">Subtotal</span>
+                <span class="text-slate-200">Rp <%= money(order.subtotal) %></span>
+              </div>
+              <% if (Number(order.discountAmount) > 0) { %>
+                <div class="flex justify-between gap-3">
+                  <span class="text-slate-400">Diskon voucher</span>
+                  <span class="text-emerald-300">- Rp <%= money(order.discountAmount) %></span>
+                </div>
+              <% } %>
+              <div class="pt-3 border-t border-white/10 flex justify-between items-center gap-3">
+                <span class="font-bold text-white">Total Dibayar</span>
+                <span class="text-xl font-black text-cyan-300">Rp <%= money(order.totalPaid) %></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between gap-3 mb-3">
+            <div>
+              <h2 class="text-sm font-extrabold text-white">Data Pengiriman</h2>
+              <p class="text-[10px] text-slate-400 mt-1">Informasi hasil pesanan kamu</p>
+            </div>
+            <% if (order.deliveryResult) { %>
+              <button onclick="copyDelivery()" class="no-print px-3 py-2 rounded-xl bg-cyan-500/15 text-cyan-300 text-[11px] font-bold flex items-center gap-1.5">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin
+              </button>
+            <% } %>
+          </div>
+          <pre id="deliveryBox" class="delivery-box whitespace-pre-wrap break-all rounded-2xl p-4 bg-slate-950 border border-white/10 text-xs leading-relaxed text-slate-200 font-mono"><%= order.deliveryResult || (status === 'REFUNDED' ? 'Dana pesanan telah dikembalikan.' : 'Pesanan sedang diproses. Informasi pengiriman akan muncul di sini setelah tersedia.') %></pre>
+        </div>
+
+        <% if (order.adminNote) { %>
+          <div class="p-4 rounded-2xl bg-amber-500/10 border border-amber-400/20">
+            <p class="text-[10px] uppercase tracking-wider text-amber-300 font-bold">Catatan Admin</p>
+            <p class="text-xs text-slate-200 mt-2 whitespace-pre-wrap"><%= order.adminNote %></p>
+          </div>
+        <% } %>
+
+        <div class="pt-5 border-t border-white/10 text-center">
+          <p class="text-xs text-slate-300 font-semibold">Terima kasih telah bertransaksi di <%= brand.name %>.</p>
+          <p class="text-[10px] text-slate-500 mt-2">Invoice ini dibuat secara otomatis oleh sistem.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    async function copyDelivery() {
+      const text = document.getElementById('deliveryBox').innerText;
+      try {
+        await navigator.clipboard.writeText(text);
+        alert('Data pengiriman berhasil disalin.');
+      } catch {
+        const area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+        alert('Data pengiriman berhasil disalin.');
+      }
+    }
+  </script>
+</body>
+</html>

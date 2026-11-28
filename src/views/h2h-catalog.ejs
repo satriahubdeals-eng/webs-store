@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <title>Katalog H2H OkeConnect — <%= brand.name %></title>
+  <%- include('partials/head') %>
+</head>
+<body class="min-h-screen pb-16">
+  <%- include('partials/nav', { active: 'h2h', showBack: true }) %>
+
+  <main class="max-w-6xl mx-auto p-4 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-extrabold text-white">Katalog H2H OkeConnect</h1>
+        <p class="text-xs text-slate-400">Halaman khusus daftar produk H2H agar pencarian & kategori tetap cepat meski item banyak.</p>
+      </div>
+      <button onclick="checkIp()" class="px-4 py-2.5 rounded-2xl bg-white/10 border border-white/20 text-xs font-bold flex items-center gap-2">
+        <i data-lucide="shield-check" class="w-4 h-4 text-cyan-300"></i> Cek IP Whitelist Server
+      </button>
+    </div>
+
+    <div id="ipBanner" class="hidden p-3.5 rounded-2xl text-xs bg-cyan-500/15 border border-cyan-400/30 text-cyan-200"></div>
+
+    <div class="glass rounded-[24px] p-4 flex flex-col sm:flex-row gap-3">
+      <input id="qInput" oninput="loadH2h()" placeholder="Cari kode atau nama produk (contoh: FF, ML, Dana, Pulsa)..." class="flex-1 px-4 py-2.5 rounded-2xl glass-input text-xs outline-none" />
+      <select id="catSelect" onchange="loadH2h()" class="px-4 py-2.5 rounded-2xl glass-input text-xs outline-none"></select>
+    </div>
+
+    <div id="h2hGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">Memuat katalog OkeConnect...</div>
+  </main>
+
+  <script>
+    async function checkIp() {
+      const d = await (await fetch('/api/h2h/server-ip')).json();
+      ipBanner.classList.remove('hidden');
+      ipBanner.innerHTML = `IP Publik Server Kamu: <b class="text-white select-all">${d.ip}</b> — ${d.note}`;
+    }
+
+    async function loadH2h() {
+      const q = encodeURIComponent(qInput.value.trim());
+      const category = encodeURIComponent(catSelect.value || 'all');
+      const d = await (await fetch(`/api/h2h/products?q=${q}&category=${category}`)).json();
+
+      if (!catSelect.options.length && d.categories?.length) {
+        catSelect.innerHTML = d.categories.map(c => `<option value="${c}">${c === 'all' ? 'Semua Kategori' : c}</option>`).join('');
+      }
+
+      if (d.error) {
+        h2hGrid.innerHTML = `<div class="col-span-full p-4 rounded-2xl bg-rose-500/15 text-rose-200">${d.error}</div>`;
+        return;
+      }
+
+      h2hGrid.innerHTML = !d.products?.length
+        ? '<div class="col-span-full text-slate-400">Produk tidak ditemukan.</div>'
+        : d.products.map(p => `
+          <div class="glass rounded-[22px] p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-1.5">
+              <div class="flex justify-between items-center text-[10px]">
+                <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 font-bold">${p.code}</span>
+                <span class="uppercase font-bold ${p.status.includes('gangguan') || p.status.includes('non') ? 'text-rose-400' : 'text-emerald-400'}">${p.status}</span>
+              </div>
+              <div class="font-bold text-white text-sm">${p.name}</div>
+              <div class="text-[11px] text-slate-400">${p.category}</div>
+            </div>
+            <div class="pt-2 border-t border-white/10 flex justify-between items-center">
+              <span class="font-extrabold text-cyan-300 text-sm">Rp ${Number(p.price).toLocaleString('id-ID')}</span>
+              <span class="text-[10px] text-slate-400">OkeConnect</span>
+            </div>
+          </div>`).join('');
+      lucide.createIcons();
+    }
+    loadH2h();
+  </script>
+</body>
+</html>

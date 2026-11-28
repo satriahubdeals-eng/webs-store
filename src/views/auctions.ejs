@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <title>Lelang Digital — <%= brand.name %></title>
+  <%- include('partials/head') %>
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body class="min-h-screen pb-16">
+  <%- include('partials/nav', { active: 'auctions', showBack: true }) %>
+
+  <main class="max-w-4xl mx-auto p-4 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-extrabold text-white flex items-center gap-2"><i data-lucide="gavel" class="w-5 h-5 text-cyan-300"></i> Lelang Live LAPAKIN</h1>
+        <p class="text-xs text-slate-400">Dana bid dilindungi Escrow otomatis & auto-extend jika ada bid di detik terakhir.</p>
+      </div>
+      <% if (user && (user.role === 'RESELLER' || user.role === 'ADMIN')) { %>
+      <button onclick="createBox.classList.toggle('hidden')" class="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600 to-cyan-500 text-xs font-bold flex items-center gap-1.5">
+        <i data-lucide="plus" class="w-4 h-4"></i> Buka Lelang
+      </button>
+      <% } %>
+    </div>
+
+    <div id="aucAlert" class="hidden p-3 rounded-2xl text-xs font-semibold"></div>
+
+    <!-- Form Buka Lelang (Toko/Admin) -->
+    <section id="createBox" class="hidden glass rounded-[26px] p-5 space-y-3">
+      <h2 class="font-bold text-sm">Buat Lelang Baru</h2>
+      <form id="aucForm" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <input name="title" required placeholder="Judul Barang Lelang (misal: Akun Game Sultan)" class="px-3.5 py-2.5 rounded-xl glass-input sm:col-span-2 outline-none" />
+        <textarea name="description" required rows="2" placeholder="Spesifikasi & detail item lelang..." class="px-3.5 py-2.5 rounded-xl glass-input sm:col-span-2 outline-none"></textarea>
+        <input name="startPrice" type="number" required placeholder="Harga Awal (Rp)" class="px-3.5 py-2.5 rounded-xl glass-input outline-none" />
+        <input name="bidIncrement" type="number" required value="5000" placeholder="Kelipatan Bid (Rp)" class="px-3.5 py-2.5 rounded-xl glass-input outline-none" />
+        <input name="durationMinutes" type="number" required value="60" placeholder="Durasi (Menit)" class="px-3.5 py-2.5 rounded-xl glass-input outline-none" />
+        <input name="autoExtendSeconds" type="number" required value="60" placeholder="Auto-Extend (Detik)" class="px-3.5 py-2.5 rounded-xl glass-input outline-none" />
+        <input type="file" name="image" accept="image/*" class="sm:col-span-2 text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:bg-cyan-500/20 file:text-cyan-300" />
+        <button type="submit" class="sm:col-span-2 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-cyan-500 font-bold">Mulai Lelang Sekarang</button>
+      </form>
+    </section>
+
+    <section id="aucGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></section>
+  </main>
+
+  <script>
+    const socket = io();
+    let auctions = [];
+
+    function showMsg(ok, txt) {
+      aucAlert.className = ok ? 'p-3 rounded-2xl text-xs font-semibold bg-emerald-500/20 text-emerald-200' : 'p-3 rounded-2xl text-xs font-semibold bg-rose-500/20 text-rose-200';
+      aucAlert.textContent = txt;
+    }
+
+    async function loadAuctions() {
+      const res = await fetch('/api/auctions');
+      const d = await res.json();
+      auctions = d.auctions || [];
+      renderAuctions();
+    }
+
+    function renderAuctions() {
+      if (!auctions.length) {
+        aucGrid.innerHTML = '<div class="col-span-full glass rounded-3xl p-8 text-center text-xs text-slate-400">Belum ada lelang berlangsung.</div>';
+        return;
+      }
+      aucGrid.innerHTML = auctions.map(a => {
+        const nextMin = a.highestBidder ? Number(a.currentPrice) + Number(a.bidIncrement) : Number(a.startPrice);
+        return `
+        <div class="glass rounded-[26px] overflow-hidden flex flex-col justify-between">
+          ${a.imageUrl ? `<img src="${a.imageUrl}" class="w-full h-40 object-cover" />` : ''}
+          <div class="p-4 space-y-2.5">
+            <div class="flex justify-between items-center text-[10px]">
+              <span class="px-2.5 py-0.5 rounded-full font-bold ${a.status === 'LIVE' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-600/40 text-slate-300'}">${a.status}</span>
+              <span class="text-amber-300 font-bold timer" data-end="${a.endTime}">--:--</span>
+            </div>
+            <h3 class="font-bold text-sm text-white">${a.title}</h3>
+            <p class="text-[11px] text-slate-300 line-clamp-2">${a.description}</p>
+            <div class="p-3 rounded-2xl bg-slate-950/55 border border-white/10 text-xs space-y-1">
+              <div class="flex justify-between"><span class="text-slate-400">Harga Saat Ini</span><b class="text-cyan-300">Rp ${Number(a.currentPrice).toLocaleString('id-ID')}</b></div>
+              <div class="flex justify-between"><span class="text-slate-400">Penawar Tertinggi</span><span>${a.highestBidder ? '@' + a.highestBidder.username : 'Belum ada'}</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Kelipatan</span><span>+Rp ${Number(a.bidIncrement).toLocaleString('id-ID')}</span></div>
+            </div>
+            ${a.status === 'LIVE' ? `
+              <div class="flex gap-2 pt-1">
+                <input id="bid-${a.id}" type="number" value="${nextMin}" class="flex-1 px-3 py-2 rounded-xl glass-input text-xs outline-none" />
+                <button onclick="sendBid('${a.id}')" class="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 text-xs font-bold">Bid</button>
+              </div>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    async function sendBid(id) {
+      const amount = document.getElementById('bid-' + id).value;
+      const res = await fetch(`/api/auctions/${id}/bid`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount })
+      });
+      const d = await res.json();
+      showMsg(res.ok, d.message || d.error);
+      if (res.ok) loadAuctions();
+    }
+
+    document.getElementById('aucForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/auctions', { method: 'POST', body: new FormData(e.target) });
+      const d = await res.json();
+      showMsg(res.ok, d.message || d.error);
+      if (res.ok) { e.target.reset(); createBox.classList.add('hidden'); loadAuctions(); }
+    });
+
+    socket.on('auction:update', () => loadAuctions());
+    setInterval(() => {
+      document.querySelectorAll('.timer').forEach(el => {
+        const diff = Math.max(0, Math.floor((new Date(el.dataset.end) - Date.now()) / 1000));
+        const m = Math.floor(diff / 60), s = diff % 60;
+        el.textContent = diff > 0 ? `${m}m ${s}s` : 'SELESAI';
+      });
+    }, 1000);
+
+    loadAuctions();
+  </script>
+</body>
+</html>
